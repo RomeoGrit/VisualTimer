@@ -64,6 +64,17 @@ class TimeCalcTest {
     }
 
     @Test
+    fun formatRemainingWithMillis() {
+        assertEquals("42,317 s", TimeCalc.formatRemaining(42_317L, showMillis = true))
+        assertEquals("59,999 s", TimeCalc.formatRemaining(59_999L, showMillis = true))
+        assertEquals("0,000 s", TimeCalc.formatRemaining(0L, showMillis = true))
+        // At/above a minute the plain format is used even with showMillis.
+        assertEquals("1 min", TimeCalc.formatRemaining(60_000L, showMillis = true))
+        // Default keeps seconds only (notification/widget).
+        assertEquals("42 s", TimeCalc.formatRemaining(42_317L))
+    }
+
+    @Test
     fun formatRemaining() {
         assertEquals("5 v 8 min 12 s", TimeCalc.formatRemaining((5 * 3600 + 8 * 60 + 12) * 1000L))
         assertEquals("12 s", TimeCalc.formatRemaining(12_000L))

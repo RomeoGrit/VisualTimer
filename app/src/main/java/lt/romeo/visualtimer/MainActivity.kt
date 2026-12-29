@@ -137,7 +137,12 @@ private fun AppContent() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(200)
+            // Fast tick only while some timer is in its final minute (millisecond display).
+            val now0 = System.currentTimeMillis()
+            val soon = TimerStore.all().any { t ->
+                !t.isPaused && t.endAtMillis - now0 in 1..60_000L
+            }
+            delay(if (soon) 16 else 200)
             now = System.currentTimeMillis()
         }
     }
@@ -356,7 +361,7 @@ private fun TimerListScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        TimeCalc.formatRemaining(t.remainingAt(now)) +
+                                        TimeCalc.formatRemaining(t.remainingAt(now), showMillis = true) +
                                             if (t.isPaused) "  • pristabdyta" else "",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
@@ -1423,7 +1428,7 @@ private fun TimerDetailScreen(
             TimerDisc(fraction = timer.fractionAt(now), paused = timer.isPaused, size = 240.dp)
             Spacer(Modifier.height(16.dp))
             Text(
-                TimeCalc.formatRemaining(timer.remainingAt(now)),
+                TimeCalc.formatRemaining(timer.remainingAt(now), showMillis = true),
                 style = MaterialTheme.typography.displayMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
