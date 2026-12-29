@@ -352,57 +352,59 @@ private fun TimerListScreen(
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TimerDisc(fraction = t.fractionAt(now), paused = t.isPaused, size = 58.dp)
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        t.label.ifBlank { "Laikmatis" },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            Column(Modifier.padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TimerDisc(fraction = t.fractionAt(now), paused = t.isPaused, size = 58.dp)
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            t.label.ifBlank { "Laikmatis" },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "Iki " + TimeCalc.formatTarget(t.endAtMillis, now),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     FittedText(
                                         text = TimeCalc.formatRemaining(t.remainingAt(now), showMillis = true) +
                                             if (t.isPaused) "  • pristabdyta" else "",
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.weight(1f),
                                         baseSize = if (t.remainingAt(now) < 60_000)
                                             MaterialTheme.typography.titleMedium.fontSize
                                         else MaterialTheme.typography.titleLarge.fontSize,
                                         color = if (t.isPaused) MaterialTheme.colorScheme.onSurfaceVariant
                                         else MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Text(
-                                        "Iki " + TimeCalc.formatTarget(t.endAtMillis, now),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                IconButton(onClick = { onEdit(t.id) }) {
-                                    Icon(
-                                        Icons.Filled.Edit,
-                                        contentDescription = "Redaguoti",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                FilledTonalIconButton(onClick = { onPauseResume(t) }) {
-                                    Icon(
-                                        if (t.isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                        contentDescription = if (t.isPaused) "Tęsti" else "Pristabdyti",
-                                    )
-                                }
-                                IconButton(onClick = { onCancel(t) }) {
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = "Atšaukti",
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
+                                    IconButton(onClick = { onEdit(t.id) }) {
+                                        Icon(
+                                            Icons.Filled.Edit,
+                                            contentDescription = "Redaguoti",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    FilledTonalIconButton(onClick = { onPauseResume(t) }) {
+                                        Icon(
+                                            if (t.isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                            contentDescription = if (t.isPaused) "Tęsti" else "Pristabdyti",
+                                        )
+                                    }
+                                    IconButton(onClick = { onCancel(t) }) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Atšaukti",
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1532,17 +1534,18 @@ private fun FittedText(
         var fontSize = baseSize
         fun styleFor(size: androidx.compose.ui.unit.TextUnit) =
             TextStyle(fontSize = size, fontWeight = fontWeight)
+        // Measure unconstrained: constrained measure clips the width and hides overflow.
         var measured = measurer.measure(
             text, styleFor(fontSize),
             maxLines = 1, softWrap = false,
-            constraints = Constraints(maxWidth = maxWidthPx),
+            constraints = Constraints(maxWidth = Int.MAX_VALUE),
         )
         while (measured.size.width > maxWidthPx && fontSize > minSize) {
             fontSize = (fontSize.value - 1f).sp
             measured = measurer.measure(
                 text, styleFor(fontSize),
                 maxLines = 1, softWrap = false,
-                constraints = Constraints(maxWidth = maxWidthPx),
+                constraints = Constraints(maxWidth = Int.MAX_VALUE),
             )
         }
         Text(
