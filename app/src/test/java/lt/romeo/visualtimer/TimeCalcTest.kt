@@ -80,5 +80,14 @@ class TimeCalcTest {
         assertEquals("12 sek.", TimeCalc.formatRemaining(12_000L))
         assertEquals("1 d.", TimeCalc.formatRemaining(86_400_000L))
         assertEquals("0 sek.", TimeCalc.formatRemaining(0L))
+        // Zero units in between are skipped; the smallest non-zero unit must not disappear.
+        assertEquals(
+            "1 d. 2 val. 5 sek.",
+            TimeCalc.formatRemaining(((1 * 86_400) + (2 * 3_600) + 5) * 1000L),
+        )
+        assertEquals(
+            "1 d. 30 min.",
+            TimeCalc.formatRemaining((86_400 + 30 * 60) * 1000L),
+        )
     }
 }

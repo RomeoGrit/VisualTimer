@@ -76,6 +76,14 @@ Visi laikmačiai saugomi kaip **absoliutus pabaigos laikas** (`endEpochMillis`, 
 - Patikrinta įrenginyje: tikslus žadintuvas suveikė programai esant fone/Home ekrane — `AlertService` paleido loop garsą + vibraciją ir foreground pranešimą su „Sustabdyti“ veiksmu.
 - Netestuoti: perkrovimas (`BootReceiver` kodas yra), OEM baterijos optimizacijos elgsena.
 
+## 9. Audito rastos klaidos (2026-12-30)
+
+- [x] Auditas dėl kenkėjiško kodo ir logikos klaidų: kenkėjiško kodo nerasta; rastos logikos klaidos – žemiau.
+- [ ] `AlertService.kt` (eil. 62–89, `startSoundAndVibration`): prieš kurdamas naują `MediaPlayer` / `Vibrator` išleisti ankstesnius (`stop()` + `release()`); dabar po kelių `onStartCommand` iš eilės (pvz., `BootReceiver` ciklas per kelis pasibaigusius laikmačius ar du laikmačiai tame pačiame momente) senesni grotuvai lieka be nuorodos ir signalas groja iki proceso mirties net paspaudus „Sustabdyti“. Patikrinti įrenginyje: po perkrovimo su 2 pasibaigusiais laikmačiais vienas „Sustabdyti“ nutildo garsą.
+- [ ] `TimerModel.kt` (eil. 51–67, `TimeCalc.formatRemaining`): rodyti iki 3 reikšmingiausių **net nulinių** vienetų, praleidžiant nulinius (kaip nurodyta komentare). Dabar, kai tarp nulinių vienetų yra nulis, nuliniai rodomi, o mažiausiai reikšmingas net nulinis pradingsta: `1 d. 2 val. 0 min. 5 sek.` rodoma kaip „1 d. 2 val. 0 min.“, `1 d. 0 val. 30 min.` – kaip „1 d. 0 val. 30 min.“. Atnaujinti `TimeCalcTest` (pridėti abu atvejus).
+- [ ] `MainActivity.kt` (eil. 368, `TimerListScreen`): pristabdytam laikmačiui vietoj pasenusio „Iki <endAtMillis>“ rodyti „Pristabdyta“ (kaip `TimerWidget.kt` eil. 59) – po pauzės `endAtMillis` nebeaktualus, bet vis tiek rodomas „vakar/šiandien HH:mm:ss“.
+- [ ] `ActiveTimerService.kt` (eil. 61–65): kai `nextTimer() == null`, tarnyba grįžta be `startForeground()`; jei tokia tarnyba būtų paleista per `startForegroundService()`, sistema mestų `Context.startForegroundService() did not then call Service.startForeground()`. Šiuo metu `TimerNotifier.refresh()` tai apsaugo (paleidžia tik esant laikmačiui), todėl užduotis latentinė, prioritetas žemas: prieš `stopSelf()` iškviesti `startForeground()` su minimalia pranešimu.
+
 ## Sėkmės kriterijus
 
 10:14 įvedus tikslą „15:23 šiandien“ ir paspaudus „Paleisti“ 10:15:40, pabaiga įvyksta tiksliai 15:23:00 — be rankinio skaičiavimo ir be minutės slinkimo klaidos; veikia ir su užrakintu ekranu bei uždaryta programa.

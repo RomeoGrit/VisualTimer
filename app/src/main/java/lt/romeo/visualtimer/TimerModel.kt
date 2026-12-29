@@ -60,10 +60,9 @@ object TimeCalc {
         val s = rest % 60L
         val units = listOf("$d d.", "$h val.", "$m min.", "$s sek.")
         val values = longArrayOf(d, h, m, s)
-        var from = values.indexOfFirst { it > 0L }.let { if (it < 0) 3 else it }
-        var to = 3
-        while (to > from && values[to] == 0L) to--
-        return units.subList(from, to + 1).take(3).joinToString(" ")
+        // Up to 3 most significant NON-ZERO units, skipping zero units in between.
+        val parts = units.zip(values.asIterable()).filter { it.second > 0L }.take(3).map { it.first }
+        return if (parts.isEmpty()) "0 sek." else parts.joinToString(" ")
     }
 
     /** Compact two-line target: relative day + clock time, e.g. "šiandien 15:23:00". */

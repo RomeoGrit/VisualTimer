@@ -59,6 +59,19 @@ class ActiveTimerService : Service() {
         }
         val next = nextTimer()
         if (next == null) {
+            // Started via startForegroundService(): must call startForeground() before
+            // stopping, or the system throws ForegroundServiceDidNotStartInTimeException.
+            val minimal = minimalNotification()
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(
+                        TimerNotifier.NOTIF_ID, minimal,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                    )
+                } else {
+                    startForeground(TimerNotifier.NOTIF_ID, minimal)
+                }
+            } catch (_: Exception) { }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -96,6 +109,20 @@ class ActiveTimerService : Service() {
     override fun onDestroy() {
         loopJob?.cancel()
         super.onDestroy()
+    }
+
+    private fun minimalNotification(): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm?.createNotificationChannel(
+            NotificationChannel(TimerNotifier.CHANNEL_ID, "Aktyvus laikmatis", NotificationManager.IMPORTANCE_LOW)
+                .apply { setSound(null, null); enableVibration(false) }
+        )
+        return NotificationCompat.Builder(this, TimerNotifier.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Laikmatis")
+            .setContentText("—")
+            .setOngoing(true)
+            .build()
     }
 
     private fun nextTimer(): TimerItem? {

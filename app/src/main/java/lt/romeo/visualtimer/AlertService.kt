@@ -60,6 +60,14 @@ class AlertService : Service() {
     }
 
     private fun startSoundAndVibration() {
+        // Release any previous player/vibration first: a second alert (e.g. two timers
+        // ending together, or the boot loop) must not leave an orphan player looping
+        // after "Sustabdyti" is pressed.
+        try { player?.stop() } catch (_: Exception) { }
+        player?.release()
+        player = null
+        try { vibrator?.cancel() } catch (_: Exception) { }
+
         try {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

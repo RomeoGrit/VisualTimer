@@ -365,7 +365,8 @@ private fun TimerListScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            "Iki " + TimeCalc.formatTarget(t.endAtMillis, now),
+                                            if (t.isPaused) "Pristabdyta"
+                                            else "Iki " + TimeCalc.formatTarget(t.endAtMillis, now),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
