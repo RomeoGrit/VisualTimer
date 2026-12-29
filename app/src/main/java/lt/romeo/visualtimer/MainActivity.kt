@@ -966,6 +966,12 @@ private fun EditTimerScreen(
     var qTime by remember { mutableStateOf(timeDigitsInit()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    // Snapshots of the initial field values: edited-by-user detection.
+    // A label-only edit must keep the absolute end time byte-for-byte identical.
+    val originalEnd = remember(timer.id) { timer.endAtMillis }
+    val durSnapshot = remember { listOf(dDays, dHours, dMin, dSec) }
+    val qDurInit = remember { qDur }
+
     fun parseDur(digits: String): LongArray? {
         val d = digits.filter(Char::isDigit).take(8)
         if (d.isEmpty() || d.all { it == '0' }) return null
@@ -1034,12 +1040,20 @@ private fun EditTimerScreen(
         quick = !quick
     }
 
+    val durationDirty = if (quick) qDur != qDurInit
+    else listOf(dDays, dHours, dMin, dSec) != durSnapshot
+
     fun onSavePressed() {
+        val now = System.currentTimeMillis()
+        if (mode == CreateMode.Duration && !durationDirty) {
+            // Label-only edit: keep end time (and frozen remaining, if paused) exactly as-is.
+            onSave(timer.copy(label = label.trim()))
+            return
+        }
         val newRemaining = effRemaining() ?: run {
             Toast.makeText(context, "Netinkama reikšmė", Toast.LENGTH_SHORT).show()
             return
         }
-        val now = System.currentTimeMillis()
         val elapsed = (timer.totalMillis - timer.remainingAt(now)).coerceAtLeast(0L)
         onSave(
             timer.copy(
@@ -1054,10 +1068,20 @@ private fun EditTimerScreen(
     val nowTick = remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(500); nowTick.value = System.currentTimeMillis() } }
     val previewRemaining = effRemaining()
+    val previewInvalid = when {
+        mode == CreateMode.Duration && !durationDirty -> false
+        else -> previewRemaining == null
+    }
     val previewText = when {
+        mode == CreateMode.Duration && !timer.isPaused && !durationDirty ->
+            "Liko ${TimeCalc.formatRemaining((originalEnd - nowTick.value).coerceAtLeast(0L))}\n" +
+                "Tikslas: ${TimeCalc.formatTarget(originalEnd, nowTick.value)}"
+        mode == CreateMode.Duration && timer.isPaused && !durationDirty ->
+            "Likęs laikas: ${TimeCalc.formatRemaining(timer.remainingAt(nowTick.value))}"
         previewRemaining == null -> "Netinkama reikšmė"
         mode == CreateMode.Duration ->
-            "Liko ${TimeCalc.formatRemaining(previewRemaining)}"
+            "Liko ${TimeCalc.formatRemaining(previewRemaining)}\n" +
+                "Tikslas: ${TimeCalc.formatTarget(nowTick.value + previewRemaining, nowTick.value)}"
         else -> "Liko ${TimeCalc.formatRemaining(previewRemaining)}\nTikslas: " +
             TimeCalc.formatTarget(nowTick.value + previewRemaining, nowTick.value)
     }
@@ -1209,20 +1233,20 @@ private fun EditTimerScreen(
 
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = if (previewRemaining == null) MaterialTheme.colorScheme.errorContainer
+                    containerColor = if (previewInvalid) MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.primaryContainer
                 ),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (previewRemaining == null) "⚠️" else "🔔", fontSize = 28.sp)
+                    Text(if (previewInvalid) "⚠️" else "🔔", fontSize = 28.sp)
                     Spacer(Modifier.width(12.dp))
                     Text(
                         previewText,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (previewRemaining == null) MaterialTheme.colorScheme.onErrorContainer
+                        color = if (previewInvalid) MaterialTheme.colorScheme.onErrorContainer
                         else MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
