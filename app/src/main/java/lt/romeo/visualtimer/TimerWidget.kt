@@ -41,10 +41,17 @@ class TimerWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_label, android.view.View.VISIBLE)
                     views.setTextViewText(R.id.widget_label, timer.label)
                 }
-                views.setTextViewText(
+                val remainingText = TimeCalc.formatRemaining(timer.remainingAt(now)) +
+                    if (timer.isPaused) " ⏸" else ""
+                views.setTextViewText(R.id.widget_remaining, remainingText)
+                views.setTextViewTextSize(
                     R.id.widget_remaining,
-                    TimeCalc.formatRemaining(timer.remainingAt(now)) +
-                        if (timer.isPaused) " ⏸" else "",
+                    android.util.TypedValue.COMPLEX_UNIT_SP,
+                    when {
+                        remainingText.length > 18 -> 13f
+                        remainingText.length > 13 -> 16f
+                        else -> 20f
+                    },
                 )
                 views.setTextViewText(
                     R.id.widget_target,

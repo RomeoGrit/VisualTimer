@@ -47,6 +47,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -361,16 +366,15 @@ private fun TimerListScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
-                                        TimeCalc.formatRemaining(t.remainingAt(now), showMillis = true) +
+                                    FittedText(
+                                        text = TimeCalc.formatRemaining(t.remainingAt(now), showMillis = true) +
                                             if (t.isPaused) "  • pristabdyta" else "",
-                                        style = if (t.remainingAt(now) < 60_000)
-                                            MaterialTheme.typography.titleMedium
-                                        else MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        baseSize = if (t.remainingAt(now) < 60_000)
+                                            MaterialTheme.typography.titleMedium.fontSize
+                                        else MaterialTheme.typography.titleLarge.fontSize,
                                         color = if (t.isPaused) MaterialTheme.colorScheme.onSurfaceVariant
                                         else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
                                     )
                                     Text(
                                         "Iki " + TimeCalc.formatTarget(t.endAtMillis, now),
@@ -1430,11 +1434,13 @@ private fun TimerDetailScreen(
             Spacer(Modifier.height(16.dp))
             TimerDisc(fraction = timer.fractionAt(now), paused = timer.isPaused, size = 240.dp)
             Spacer(Modifier.height(16.dp))
-            Text(
-                TimeCalc.formatRemaining(timer.remainingAt(now), showMillis = true),
-                style = if (timer.remainingAt(now) < 60_000) MaterialTheme.typography.displaySmall
-                else MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.Bold,
+            FittedText(
+                text = TimeCalc.formatRemaining(timer.remainingAt(now), showMillis = true),
+                modifier = Modifier.fillMaxWidth(),
+                baseSize = if (timer.remainingAt(now) < 60_000)
+                    MaterialTheme.typography.displaySmall.fontSize
+                else MaterialTheme.typography.displayMedium.fontSize,
+                minSize = 20.sp,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(12.dp))
@@ -1504,6 +1510,50 @@ private fun DetailRow(emoji: String, caption: String, value: String) {
                 fontWeight = FontWeight.SemiBold,
             )
         }
+    }
+}
+
+/* --------------------------- Fitted text --------------------------- */
+
+/** Text that shrinks its font size until it fits one line (e.g. "999 d. 23 val. 59 min."). */
+@Composable
+private fun FittedText(
+    text: String,
+    modifier: Modifier = Modifier,
+    baseSize: androidx.compose.ui.unit.TextUnit,
+    minSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight = FontWeight.Bold,
+    textAlign: TextAlign = TextAlign.Start,
+) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val maxWidthPx = with(LocalDensity.current) { maxWidth.toPx() }.toInt()
+        var fontSize = baseSize
+        fun styleFor(size: androidx.compose.ui.unit.TextUnit) =
+            TextStyle(fontSize = size, fontWeight = fontWeight)
+        var measured = measurer.measure(
+            text, styleFor(fontSize),
+            maxLines = 1, softWrap = false,
+            constraints = Constraints(maxWidth = maxWidthPx),
+        )
+        while (measured.size.width > maxWidthPx && fontSize > minSize) {
+            fontSize = (fontSize.value - 1f).sp
+            measured = measurer.measure(
+                text, styleFor(fontSize),
+                maxLines = 1, softWrap = false,
+                constraints = Constraints(maxWidth = maxWidthPx),
+            )
+        }
+        Text(
+            text,
+            style = styleFor(fontSize),
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = textAlign,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
