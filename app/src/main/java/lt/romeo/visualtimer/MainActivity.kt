@@ -126,7 +126,8 @@ private fun VisualTimerApp() {
         ) {
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        TimerStore.removeExpired(context, System.currentTimeMillis())
+        // Expired timers are removed by AlarmReceiver when their alarm fires;
+        // never silently drop them here (device may have been off past the end).
     }
 }
 

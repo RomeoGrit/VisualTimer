@@ -51,9 +51,10 @@ object TimerStore {
 
     private fun save(context: Context, list: List<TimerItem>) {
         _timers.value = list
+        // commit() (not apply()): must reach disk before the process can be killed.
         context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY, serialize(list)).apply()
+            .edit().putString(KEY, serialize(list)).commit()
     }
 
     private fun serialize(list: List<TimerItem>): String {
