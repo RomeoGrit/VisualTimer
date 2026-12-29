@@ -363,7 +363,9 @@ private fun TimerListScreen(
                                     Text(
                                         TimeCalc.formatRemaining(t.remainingAt(now), showMillis = true) +
                                             if (t.isPaused) "  • pristabdyta" else "",
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = if (t.remainingAt(now) < 60_000)
+                                            MaterialTheme.typography.titleMedium
+                                        else MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = if (t.isPaused) MaterialTheme.colorScheme.onSurfaceVariant
                                         else MaterialTheme.colorScheme.onSurface,
@@ -1429,7 +1431,8 @@ private fun TimerDetailScreen(
             Spacer(Modifier.height(16.dp))
             Text(
                 TimeCalc.formatRemaining(timer.remainingAt(now), showMillis = true),
-                style = MaterialTheme.typography.displayMedium,
+                style = if (timer.remainingAt(now) < 60_000) MaterialTheme.typography.displaySmall
+                else MaterialTheme.typography.displayMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
