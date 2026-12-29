@@ -973,29 +973,31 @@ private fun EditTimerScreen(
         return LocalTime.of(hh, mm, ss)
     }
 
-    fun effRemaining(): Long? = when (mode) {
-        CreateMode.Duration -> {
-            val parts = if (quick) {
-                parseDur(qDur) ?: return null
-            } else longArrayOf(
-                dDays.toLongOrNull() ?: 0, dHours.toLongOrNull() ?: 0,
-                dMin.toLongOrNull() ?: 0, dSec.toLongOrNull() ?: 0,
-            )
-            TimeCalc.durationMillis(parts[0], parts[1], parts[2], parts[3])
-                .takeIf { it > 0 }
-        }
-        CreateMode.Until -> {
-            val time = if (quick) {
-                parseTimeQ(qTime) ?: return null
-            } else {
-                val h = tHour.toIntOrNull() ?: return null
-                val m = tMin.toIntOrNull() ?: return null
-                val s = tSec.toIntOrNull() ?: return null
-                if (h !in 0..23 || m !in 0..59 || s !in 0..59) return null
-                LocalTime.of(h, m, s)
+    fun effRemaining(): Long? {
+        return when (mode) {
+            CreateMode.Duration -> {
+                val parts = if (quick) {
+                    parseDur(qDur) ?: return null
+                } else longArrayOf(
+                    dDays.toLongOrNull() ?: 0, dHours.toLongOrNull() ?: 0,
+                    dMin.toLongOrNull() ?: 0, dSec.toLongOrNull() ?: 0,
+                )
+                TimeCalc.durationMillis(parts[0], parts[1], parts[2], parts[3])
+                    .takeIf { it > 0 }
             }
-            (TimeCalc.atDateTime(selectedDate, time) - System.currentTimeMillis())
-                .takeIf { it > 0 }
+            CreateMode.Until -> {
+                val time = if (quick) {
+                    parseTimeQ(qTime) ?: return null
+                } else {
+                    val h = tHour.toIntOrNull() ?: return null
+                    val m = tMin.toIntOrNull() ?: return null
+                    val s = tSec.toIntOrNull() ?: return null
+                    if (h !in 0..23 || m !in 0..59 || s !in 0..59) return null
+                    LocalTime.of(h, m, s)
+                }
+                (TimeCalc.atDateTime(selectedDate, time) - System.currentTimeMillis())
+                    .takeIf { it > 0 }
+            }
         }
     }
 
