@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -75,6 +76,7 @@ private sealed interface Screen {
     data object List : Screen
     data object Create : Screen
     data class Detail(val id: Long) : Screen
+    data class Edit(val id: Long) : Screen
 }
 
 /* ------------------------------ Theme ------------------------------ */
@@ -166,6 +168,7 @@ private fun AppContent() {
             timers = timers, now = now,
             onOpen = { screen = Screen.Detail(it) },
             onCreate = { screen = Screen.Create },
+            onEdit = { screen = Screen.Edit(it) },
             onPauseResume = { t -> if (t.isPaused) resumeTimer(t) else pauseTimer(t) },
             onCancel = { cancelTimer(it) },
         )
@@ -186,6 +189,7 @@ private fun AppContent() {
                 TimerDetailScreen(
                     timer = timer, now = now,
                     onBack = { screen = Screen.List },
+                    onEdit = { screen = Screen.Edit(timer.id) },
                     onPauseResume = { if (timer.isPaused) resumeTimer(timer) else pauseTimer(timer) },
                     onAdd5Min = {
                         val updated = if (timer.isPaused) {
@@ -211,6 +215,23 @@ private fun AppContent() {
                 )
             }
         }
+        is Screen.Edit -> {
+            val timer = timers.firstOrNull { it.id == s.id }
+            if (timer == null) {
+                LaunchedEffect(s.id) { screen = Screen.List }
+            } else {
+                EditTimerScreen(
+                    timer = timer,
+                    onBack = { screen = Screen.Detail(timer.id) },
+                    onSave = { updated ->
+                        TimerStore.upsert(context, updated)
+                        if (!updated.isPaused) AlarmScheduler.schedule(context, updated)
+                        TimerNotifier.refresh(context)
+                        screen = Screen.Detail(timer.id)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -223,6 +244,7 @@ private fun TimerListScreen(
     now: Long,
     onOpen: (Long) -> Unit,
     onCreate: () -> Unit,
+    onEdit: (Long) -> Unit,
     onPauseResume: (TimerItem) -> Unit,
     onCancel: (TimerItem) -> Unit,
 ) {
@@ -348,6 +370,13 @@ private fun TimerListScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = { onEdit(t.id) }) {
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = "Redaguoti",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 FilledTonalIconButton(onClick = { onPauseResume(t) }) {
@@ -880,6 +909,341 @@ private fun SectionCard(
     }
 }
 
+/* ------------------------------- Edit ------------------------------- */
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun EditTimerScreen(
+    timer: TimerItem,
+    onBack: () -> Unit,
+    onSave: (TimerItem) -> Unit,
+) {
+    val context = LocalContext.current
+    val now0 = System.currentTimeMillis()
+    val remaining0 = timer.remainingAt(now0)
+    val totalSec0 = remaining0 / 1000
+    var mode by remember { mutableStateOf(CreateMode.Duration) }
+    var label by remember { mutableStateOf(timer.label) }
+    var quick by remember { mutableStateOf(false) }
+
+    var dDays by remember { mutableStateOf((totalSec0 / 86_400).toString()) }
+    var dHours by remember { mutableStateOf(((totalSec0 % 86_400) / 3_600).toString()) }
+    var dMin by remember { mutableStateOf(((totalSec0 % 3_600) / 60).toString()) }
+    var dSec by remember { mutableStateOf((totalSec0 % 60).toString()) }
+
+    val targetDt = remember(timer.id) { TimeCalc.toLocalDateTime(timer.endAtMillis) }
+    var selectedDate by remember { mutableStateOf(targetDt.toLocalDate()) }
+    var tHour by remember { mutableStateOf(targetDt.hour.toString().padStart(2, '0')) }
+    var tMin by remember { mutableStateOf(targetDt.minute.toString().padStart(2, '0')) }
+    var tSec by remember { mutableStateOf(targetDt.second.toString().padStart(2, '0')) }
+
+    fun durDigitsInit(): String =
+        "%d%02d%02d%02d".format(
+            dDays.toLongOrNull() ?: 0, dHours.toLongOrNull() ?: 0,
+            dMin.toLongOrNull() ?: 0, dSec.toLongOrNull() ?: 0,
+        ).trimStart('0')
+
+    fun timeDigitsInit(): String =
+        "%02d%02d%02d".format(
+            tHour.toIntOrNull() ?: 0, tMin.toIntOrNull() ?: 0, tSec.toIntOrNull() ?: 0,
+        ).trimStart('0')
+
+    var qDur by remember { mutableStateOf(durDigitsInit()) }
+    var qTime by remember { mutableStateOf(timeDigitsInit()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    fun parseDur(digits: String): LongArray? {
+        val d = digits.filter(Char::isDigit).take(8)
+        if (d.isEmpty() || d.all { it == '0' }) return null
+        val ss = d.takeLast(2).toInt()
+        val mm = d.dropLast(2).takeLast(2).ifEmpty { "0" }.toInt()
+        val hh = d.dropLast(4).takeLast(2).ifEmpty { "0" }.toInt()
+        val dd = d.dropLast(6).ifEmpty { "0" }.toLong()
+        if (ss > 59 || mm > 59) return null
+        return longArrayOf(dd, hh.toLong(), mm.toLong(), ss.toLong())
+    }
+
+    fun parseTimeQ(digits: String): LocalTime? {
+        val d = digits.filter(Char::isDigit).take(6)
+        if (d.isEmpty()) return null
+        val ss = d.takeLast(2).padStart(2, '0').toInt()
+        val mm = d.dropLast(2).takeLast(2).ifEmpty { "0" }.toInt()
+        val hh = d.dropLast(4).ifEmpty { "0" }.toInt()
+        if (hh !in 0..23 || mm !in 0..59 || ss !in 0..59) return null
+        return LocalTime.of(hh, mm, ss)
+    }
+
+    fun effRemaining(): Long? = when (mode) {
+        CreateMode.Duration -> {
+            val parts = if (quick) {
+                parseDur(qDur) ?: return null
+            } else longArrayOf(
+                dDays.toLongOrNull() ?: 0, dHours.toLongOrNull() ?: 0,
+                dMin.toLongOrNull() ?: 0, dSec.toLongOrNull() ?: 0,
+            )
+            TimeCalc.durationMillis(parts[0], parts[1], parts[2], parts[3])
+                .takeIf { it > 0 }
+        }
+        CreateMode.Until -> {
+            val time = if (quick) {
+                parseTimeQ(qTime) ?: return null
+            } else {
+                val h = tHour.toIntOrNull() ?: return null
+                val m = tMin.toIntOrNull() ?: return null
+                val s = tSec.toIntOrNull() ?: return null
+                if (h !in 0..23 || m !in 0..59 || s !in 0..59) return null
+                LocalTime.of(h, m, s)
+            }
+            (TimeCalc.atDateTime(selectedDate, time) - System.currentTimeMillis())
+                .takeIf { it > 0 }
+        }
+    }
+
+    fun toggleQuick() {
+        if (!quick) {
+            qDur = durDigitsInit()
+            qTime = timeDigitsInit()
+        } else if (mode == CreateMode.Duration) {
+            parseDur(qDur)?.let { d ->
+                dDays = d[0].toString(); dHours = d[1].toString()
+                dMin = d[2].toString(); dSec = d[3].toString()
+            }
+        } else {
+            parseTimeQ(qTime)?.let { t ->
+                tHour = t.hour.toString().padStart(2, '0')
+                tMin = t.minute.toString().padStart(2, '0')
+                tSec = t.second.toString().padStart(2, '0')
+            }
+        }
+        quick = !quick
+    }
+
+    fun onSavePressed() {
+        val newRemaining = effRemaining() ?: run {
+            Toast.makeText(context, "Netinkama reikšmė", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val elapsed = (timer.totalMillis - timer.remainingAt(now)).coerceAtLeast(0L)
+        onSave(
+            timer.copy(
+                label = label.trim(),
+                endAtMillis = now + newRemaining,
+                totalMillis = elapsed + newRemaining,
+                pausedRemainingMillis = if (timer.isPaused) newRemaining else null,
+            )
+        )
+    }
+
+    val nowTick = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(500); nowTick.value = System.currentTimeMillis() } }
+    val previewRemaining = effRemaining()
+    val previewText = when {
+        previewRemaining == null -> "Netinkama reikšmė"
+        mode == CreateMode.Duration ->
+            "Liko ${TimeCalc.formatRemaining(previewRemaining)}"
+        else -> "Liko ${TimeCalc.formatRemaining(previewRemaining)}\nTikslas: " +
+            TimeCalc.formatTarget(nowTick.value + previewRemaining, nowTick.value)
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Redaguoti laikmatį", fontWeight = FontWeight.Bold) },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "Atgal")
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            ),
+        )
+    }) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OutlinedTextField(
+                value = label, onValueChange = { label = it },
+                label = { Text("Pavadinimas") },
+                placeholder = { Text("pvz. Traukinys") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                trailingIcon = {
+                    if (label.isNotEmpty()) {
+                        IconButton(onClick = { label = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Valyti pavadinimą")
+                        }
+                    }
+                },
+            )
+
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                CreateMode.entries.forEachIndexed { idx, m ->
+                    SegmentedButton(
+                        selected = mode == m, onClick = { mode = m },
+                        shape = SegmentedButtonDefaults.itemShape(idx, CreateMode.entries.size),
+                    ) { Text(m.title, fontWeight = if (mode == m) FontWeight.Bold else FontWeight.Normal) }
+                }
+            }
+
+            SectionCard(
+                title = if (mode == CreateMode.Duration) "⏳ Trukmė" else "🎯 Tikslas iki",
+                action = {
+                    FilledTonalButton(
+                        onClick = { toggleQuick() },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(38.dp),
+                    ) {
+                        Icon(
+                            if (quick) Icons.Filled.TouchApp else Icons.Filled.Keyboard,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (quick) "Mygtukai" else "Skaitmenys",
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                },
+            ) {
+                if (mode == CreateMode.Duration) {
+                    if (quick) {
+                        QuickDigitField(
+                            value = qDur,
+                            onValue = { qDur = it.filter(Char::isDigit).take(8) },
+                            placeholder = "pvz. 1504",
+                            maxLen = 8,
+                            parsed = parseDur(qDur)?.let { d ->
+                                "${d[0]} d ${d[1]} v ${d[2]} min ${d[3]} s"
+                            },
+                            hint = "1504 → 15 min 4 s",
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            NumberStepper("dienos", dDays, { dDays = it }, Modifier.weight(1f))
+                            NumberStepper("valandos", dHours, { dHours = it }, Modifier.weight(1f))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            NumberStepper("minutės", dMin, { dMin = it }, Modifier.weight(1f))
+                            NumberStepper("sekundės", dSec, { dSec = it }, Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    val today = LocalDate.now(ZoneId.systemDefault())
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(0, 1, 2, 3, 7).forEach { off ->
+                            val date = today.plusDays(off.toLong())
+                            FilterChip(
+                                selected = selectedDate == date,
+                                onClick = { selectedDate = date },
+                                label = {
+                                    Text(
+                                        when (off) {
+                                            0 -> "Šiandien"; 1 -> "Rytoj"; else -> "+$off d."
+                                        },
+                                        fontWeight = if (selectedDate == date) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = { showDatePicker = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(
+                            "📅 " + selectedDate.format(
+                                DateTimeFormatter.ofPattern("yyyy-MM-dd (EEEE)", Locale("lt"))
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (quick) {
+                        QuickDigitField(
+                            value = qTime,
+                            onValue = { qTime = it.filter(Char::isDigit).take(6) },
+                            placeholder = "pvz. 152300",
+                            maxLen = 6,
+                            parsed = parseTimeQ(qTime)?.format(
+                                DateTimeFormatter.ofPattern("HH:mm:ss")
+                            ),
+                            hint = "Laikas HH:mm:ss",
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            NumberStepper("valandos", tHour, { tHour = it }, Modifier.weight(1f), maxLen = 2)
+                            NumberStepper("minutės", tMin, { tMin = it }, Modifier.weight(1f), maxLen = 2)
+                            NumberStepper("sekundės", tSec, { tSec = it }, Modifier.weight(1f), maxLen = 2)
+                        }
+                    }
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (previewRemaining == null) MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.primaryContainer
+                ),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (previewRemaining == null) "⚠️" else "🔔", fontSize = 28.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        previewText,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (previewRemaining == null) MaterialTheme.colorScheme.onErrorContainer
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+
+            Button(
+                onClick = { onSavePressed() },
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Text("💾  Išsaugoti", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showDatePicker) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ms = state.selectedDateMillis
+                    if (ms != null) {
+                        selectedDate = java.time.Instant.ofEpochMilli(ms)
+                            .atZone(ZoneOffset.UTC).toLocalDate()
+                    }
+                    showDatePicker = false
+                }) { Text("Gerai") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Atšaukti") } },
+        ) { DatePicker(state = state) }
+    }
+}
+
 @Composable
 private fun QuickDigitField(
     value: String,
@@ -1007,6 +1371,7 @@ private fun TimerDetailScreen(
     timer: TimerItem,
     now: Long,
     onBack: () -> Unit,
+    onEdit: () -> Unit,
     onPauseResume: () -> Unit,
     onAdd5Min: () -> Unit,
     onCancel: () -> Unit,
@@ -1023,6 +1388,11 @@ private fun TimerDetailScreen(
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Filled.ArrowBack, contentDescription = "Atgal į sąrašą")
+                }
+            },
+            actions = {
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Redaguoti")
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
