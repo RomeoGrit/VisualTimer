@@ -710,7 +710,7 @@ private fun CreateTimerScreen(
                             placeholder = "pvz. 300",
                             maxLen = 8,
                             parsed = parseQuickDuration()?.let { d ->
-                                "${d[0]} d ${d[1]} v ${d[2]} min ${d[3]} s"
+                                "${d[0]} d. ${d[1]} val. ${d[2]} min. ${d[3]} sek."
                             },
                             hint = "3 → 3 s, 300 → 3 min, 3001500 → 3 d 15 min",
                         )
@@ -1128,7 +1128,7 @@ private fun EditTimerScreen(
                             placeholder = "pvz. 1504",
                             maxLen = 8,
                             parsed = parseDur(qDur)?.let { d ->
-                                "${d[0]} d ${d[1]} v ${d[2]} min ${d[3]} s"
+                                "${d[0]} d. ${d[1]} val. ${d[2]} min. ${d[3]} sek."
                             },
                             hint = "1504 → 15 min 4 s",
                         )

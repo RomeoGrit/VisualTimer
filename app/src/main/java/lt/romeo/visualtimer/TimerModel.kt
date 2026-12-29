@@ -45,20 +45,20 @@ object TimeCalc {
     fun isPast(epochMillis: Long, nowMillis: Long): Boolean = epochMillis <= nowMillis
 
     /**
-     * "2 d 3 v 4 min 5 s" style, showing the most significant non-zero units (max 3).
-     * With [showMillis] and under a minute, shows tenths-style milliseconds: "42,317 s".
+     * "2 d. 3 val. 4 min. 5 sek." style, showing the most significant non-zero units (max 3).
+     * With [showMillis] and under a minute, shows tenths-style milliseconds: "42,317 sek.".
      */
     fun formatRemaining(remainingMillis: Long, showMillis: Boolean = false): String {
         val totalMs = max(0L, remainingMillis)
         if (showMillis && totalMs < 60_000L) {
-            return "%d,%03d s".format(Locale("lt"), totalMs / 1000, totalMs % 1000)
+            return "%d,%03d sek.".format(Locale("lt"), totalMs / 1000, totalMs % 1000)
         }
         var rest = totalMs / 1000L
         val d = rest / 86_400L; rest %= 86_400L
         val h = rest / 3_600L; rest %= 3_600L
         val m = rest / 60L
         val s = rest % 60L
-        val units = listOf("$d d", "$h v", "$m min", "$s s")
+        val units = listOf("$d d.", "$h val.", "$m min.", "$s sek.")
         val values = longArrayOf(d, h, m, s)
         var from = values.indexOfFirst { it > 0L }.let { if (it < 0) 3 else it }
         var to = 3
