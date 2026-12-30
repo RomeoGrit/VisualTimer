@@ -2,7 +2,7 @@
 
 Android programa su vizualiu apskritimo formos laikmačiu, skirta greitai nustatyti tiek trukmę, tiek tikslią pabaigos datą ir laiką — pavyzdžiui, traukinio atvykimą.
 
-![Laikmačių sąrašas](docs/screenshots/timers.png)
+![Laikmačių sąrašas](docs/screenshots/timers-v2.png)
 ![Vizualus laikmatis](docs/screenshots/detail.png)
 ![Naujas laikmatis](docs/screenshots/create.png)
 
