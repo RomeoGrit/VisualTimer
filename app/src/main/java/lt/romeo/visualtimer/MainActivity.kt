@@ -141,6 +141,8 @@ private fun VisualTimerApp() {
 private fun AppContent() {
     val context = LocalContext.current
     val timers by TimerStore.timers.collectAsState()
+    val ringingAlerts by AlertState.alerts.collectAsState()
+    val ringingAlert = ringingAlerts.lastOrNull()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -178,6 +180,9 @@ private fun AppContent() {
     when (val s = screen) {
         is Screen.List -> TimerListScreen(
             timers = timers, now = now,
+            ringingAlert = ringingAlert,
+            onStopRinging = { AlertService.stopAll(context) },
+            onSnoozeRinging = { a -> AlertService.snooze(context, a) },
             onOpen = { screen = Screen.Detail(it) },
             onCreate = { screen = Screen.Create },
             onEdit = { screen = Screen.Edit(it) },
@@ -254,6 +259,9 @@ private fun AppContent() {
 private fun TimerListScreen(
     timers: List<TimerItem>,
     now: Long,
+    ringingAlert: RingingAlert?,
+    onStopRinging: () -> Unit,
+    onSnoozeRinging: (RingingAlert) -> Unit,
     onOpen: (Long) -> Unit,
     onCreate: () -> Unit,
     onEdit: (Long) -> Unit,
@@ -309,6 +317,39 @@ private fun TimerListScreen(
                                 .setData(Uri.parse("package:${context.packageName}"))
                             try { context.startActivity(intent) } catch (_: Exception) { }
                         }) { Text("Atidaryti nustatymus") }
+                    }
+                }
+            }
+            if (ringingAlert != null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "🔔 Skamba: ${ringingAlert.label.ifBlank { "Laikmatis" }}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onStopRinging,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.onPrimary,
+                                    contentColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            ) { Text("Sustabdyti", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(
+                                onClick = { onSnoozeRinging(ringingAlert) },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            ) { Text("Atidėti 5 min.") }
+                        }
                     }
                 }
             }

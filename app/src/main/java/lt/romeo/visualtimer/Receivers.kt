@@ -15,15 +15,16 @@ class AlarmReceiver : BroadcastReceiver() {
         if (timer != null) TimerStore.remove(context, id)
         // Even if the stored entry is gone, the alarm must still alert the user.
         val label = timer?.label ?: intent.getStringExtra(AlarmScheduler.EXTRA_LABEL).orEmpty()
-        fireAlert(context, id, label)
+        fireAlert(context, id, label, timer?.totalMillis ?: 0L)
         TimerNotifier.refresh(context)
     }
 
     companion object {
-        fun fireAlert(context: Context, id: Long, label: String) {
+        fun fireAlert(context: Context, id: Long, label: String, totalMillis: Long = 0L) {
             val svc = Intent(context, AlertService::class.java).apply {
                 putExtra(AlarmScheduler.EXTRA_TIMER_ID, id)
                 putExtra(AlarmScheduler.EXTRA_LABEL, label)
+                putExtra(AlarmScheduler.EXTRA_TOTAL, totalMillis)
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -49,7 +50,7 @@ class BootReceiver : BroadcastReceiver() {
             val now = System.currentTimeMillis()
             for (t in TimerStore.all().filter { !it.isPaused && it.endAtMillis <= now }) {
                 TimerStore.remove(context, t.id)
-                AlarmReceiver.fireAlert(context, t.id, t.label)
+                AlarmReceiver.fireAlert(context, t.id, t.label, t.totalMillis)
             }
             WidgetUpdater.updateAll(context)
         }

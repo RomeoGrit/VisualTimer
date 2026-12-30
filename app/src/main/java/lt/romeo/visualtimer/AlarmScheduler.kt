@@ -9,6 +9,7 @@ import android.os.Build
 object AlarmScheduler {
     const val EXTRA_TIMER_ID = "timer_id"
     const val EXTRA_LABEL = "timer_label"
+    const val EXTRA_TOTAL = "timer_total"
 
     fun canExactAlarm(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
