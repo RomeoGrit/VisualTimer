@@ -19,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -420,6 +421,32 @@ private fun TimerListScreen(
 
 private enum class CreateMode(val title: String) { Duration("Trukmė"), Until("Iki laiko") }
 
+/** Standard duration presets in minutes (1, 2, 3, 5, 10, 15, 20, 30). */
+private val DURATION_PRESETS_MIN = listOf(1L, 2L, 3L, 5L, 10L, 15L, 20L, 30L)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DurationPresets(selectedMinutes: Long?, onSelect: (Long) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        DURATION_PRESETS_MIN.forEach { minutes ->
+            val selected = selectedMinutes == minutes
+            FilterChip(
+                selected = selected,
+                onClick = { onSelect(minutes) },
+                label = {
+                    Text(
+                        "$minutes min.",
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                },
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CreateTimerScreen(
@@ -548,6 +575,17 @@ private fun CreateTimerScreen(
     }
 
     fun effTime(): LocalTime? = if (quick) parseQuickTime() else parseTime()
+
+    fun applyDurationPreset(minutes: Long) {
+        dDays = "0"; dHours = "0"; dMin = minutes.toString(); dSec = "0"
+        qDur = "${minutes}00" // microwave digits, e.g. 5 min -> "500"
+    }
+
+    fun selectedPresetMinutes(): Long? {
+        val d = effDuration()
+        val total = TimeCalc.durationMillis(d[0], d[1], d[2], d[3])
+        return DURATION_PRESETS_MIN.firstOrNull { total == it * 60_000L }
+    }
 
     fun buildTimer(endAt: Long): TimerItem {
         val now = System.currentTimeMillis()
@@ -710,6 +748,8 @@ private fun CreateTimerScreen(
                 },
             ) {
                 if (mode == CreateMode.Duration) {
+                    DurationPresets(selectedPresetMinutes()) { applyDurationPreset(it) }
+                    Spacer(Modifier.height(10.dp))
                     if (quick) {
                         QuickDigitField(
                             value = qDur,
@@ -1022,6 +1062,16 @@ private fun EditTimerScreen(
         }
     }
 
+    fun applyDurationPreset(minutes: Long) {
+        dDays = "0"; dHours = "0"; dMin = minutes.toString(); dSec = "0"
+        qDur = "${minutes}00"
+    }
+
+    fun selectedEditPresetMinutes(): Long? {
+        val total = effRemaining() ?: return null
+        return DURATION_PRESETS_MIN.firstOrNull { total == it * 60_000L }
+    }
+
     fun toggleQuick() {
         if (!quick) {
             qDur = durDigitsInit()
@@ -1152,6 +1202,8 @@ private fun EditTimerScreen(
                 },
             ) {
                 if (mode == CreateMode.Duration) {
+                    DurationPresets(selectedEditPresetMinutes()) { applyDurationPreset(it) }
+                    Spacer(Modifier.height(10.dp))
                     if (quick) {
                         QuickDigitField(
                             value = qDur,
